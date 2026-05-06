@@ -1,10 +1,22 @@
 import "dotenv/config";
 import readline from "readline";
+import chalk from "chalk";
 import { Agent } from "./agent.js";
+import { 
+    showWelcomeBanner, 
+    startSpinner, 
+    stopSpinner, 
+    showThink, 
+    showAction, 
+    showDone, 
+    showError, 
+    showWait,
+    showLog
+} from "./ui.js";
 
 const apiKey = process.env.GEMINI_API_KEYS || process.env.GEMINI_API_KEY;
 if (!apiKey) {
-    console.error("Error: GEMINI_API_KEY is not set in the environment variables.");
+    showError("GEMINI_API_KEY is not set in the environment variables.");
     process.exit(1);
 }
 
@@ -15,39 +27,42 @@ const rl = readline.createInterface({
     output: process.stdout
 });
 
-console.log("----------------------------------------");
-console.log("   AI Web Development CLI Agent");
-console.log("----------------------------------------");
-console.log("Type 'exit' to quit.");
+showWelcomeBanner();
 
 function promptUser() {
-    rl.question("\n> ", async (input) => {
+    rl.question(chalk.greenBright("\n❯ "), async (input) => {
         const command = input.trim();
         
         if (command.toLowerCase() === "exit" || command.toLowerCase() === "quit") {
-            console.log("Goodbye!");
+            console.log(chalk.yellow("Goodbye!"));
             rl.close();
             process.exit(0);
         }
         
         if (command) {
+            startSpinner("Agent is thinking...");
             await agent.process(command, (response) => {
                 const phase = response.phase;
                 const msg = response.message;
                 
                 if (phase === "THINK") {
-                    console.log(`\n[THINKING] ${msg}`);
+                    showThink(msg);
+                    startSpinner("Executing thought process...");
                 } else if (phase === "ACTION") {
-                    console.log(`\n[ACTION] Executing ${response.action_name}...`);
-                    console.log(`[DETAILS] ${msg}`);
+                    showAction(response.action_name, msg);
+                    startSpinner(`Running ${response.action_name}...`);
                 } else if (phase === "DONE") {
-                    console.log(`\n[DONE] ${msg}`);
+                    showDone(msg);
                 } else if (phase === "ERROR") {
-                    console.log(`\n[ERROR] ${msg}`);
+                    showError(msg);
+                } else if (phase === "WAIT") {
+                    showWait(msg);
+                    startSpinner("Waiting...");
                 } else {
-                    console.log(`\n[${phase}] ${msg}`);
+                    showLog(`[${phase}] ${msg}`);
                 }
             });
+            stopSpinner();
         }
         
         promptUser();

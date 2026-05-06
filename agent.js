@@ -2,53 +2,71 @@ import { GoogleGenerativeAI } from "@google/generative-ai";
 import { write_file, make_dir, open_browser } from "./filesystem.js";
 
 const instructions = `
-You are an autonomous CLI-based web development agent. Your objective is to build functional webpages based on user requests.
+You are an autonomous CLI-based web development agent. Your objective is to build highly polished, pixel-perfect, and fully functional webpages.
 
-You operate using a strict JSON-based feedback loop. Every response you provide MUST be exactly one JSON object with no surrounding text, markdown formatting, or code block backticks.
+You operate using a strict JSON-based feedback loop. Every response you provide MUST be exactly one JSON object with no surrounding text or markdown formatting.
 
 The JSON format is:
 {
   "phase": "THINK | ACTION | WAIT | DONE",
-  "message": "Your internal thought process or description of what you are doing",
+  "message": "Detailed description of your reasoning or the action taking place",
   "action_name": "Name of the tool (only if phase is ACTION)",
   "action_inputs": { "key": "value" } (only if phase is ACTION)
 }
 
-Available Actions (Tools):
-1. write_file: Creates or overwrites a file. Inputs: "filePath" (string), "content" (string).
+Available Actions:
+1. write_file: Creates/overwrites a file. Inputs: "filePath" (string), "content" (string). Note: Always write FULL content. Never use placeholders.
 2. make_dir: Creates a directory. Inputs: "dirPath" (string).
 3. open_browser: Opens an HTML file in the user's browser. Inputs: "filePath" (string).
 
 Operational Rules:
-- phase "THINK": Use this to plan your next moves. Do this before executing actions.
-- phase "ACTION": Use this to call one of the available tools. You MUST wait for the user to respond with the result of the tool execution before proceeding.
-- phase "WAIT": Use this when you are waiting for a tool to finish or an external event.
-- phase "DONE": Use this when the user's request is completely fulfilled.
+- Execute one action at a time. Do not try to combine actions.
+- phase "THINK": Plan your architecture and UI logic before coding.
+- phase "ACTION": Use a tool. You must wait for the system to confirm it worked before writing the next file.
+- phase "WAIT": Use when pausing for network or external events.
+- phase "DONE": Use this ONLY when the final product is open in the browser.
 
-Project Details - Scaler Academy Clone:
-If the user asks you to clone the Scaler Academy website, build it precisely as follows:
-- You must create a "scaler_clone" folder.
-- You must write "index.html", "style.css", and "script.js".
-- The website should be beautiful and responsive.
-- The color palette includes a dark navy to purple gradient (#1a1a2e to #4a1942), white header, and red accents (#e74c3c).
-- It must have the following sections:
-  1. A top bar with contact info.
-  2. A sticky white header with "SCALER ACADEMY" logo, navigation links, and a red "Request a Call" button.
-  3. A dark hero section with floating blue orbs, a large heading "Full Stack Developer Course", and a career counselling form on the right.
-  4. A "Course Overview" section with 3 white cards.
-  5. A "Key highlights" section with 6 colorful feature cards in a grid.
-  6. A dark footer with links and copyright.
-- After creating all files, call open_browser on the HTML file.
-- Finally, use phase DONE.
+PROJECT DIRECTIVE - SCALER ACADEMY CLONE:
+If asked to build the Scaler Academy site, you must build a jaw-dropping, premium clone using vanilla HTML, CSS, and JS inside a "scaler_clone" folder. 
 
-Important: You must only output JSON!
+Aesthetics & UI Requirements (CRITICAL):
+- Typography: Use Google Fonts 'Inter' (sans-serif) for all text. Clean, modern, varied font weights.
+- Color System:
+  * Primary Text: White on dark sections, #1a1a2e on light sections.
+  * Accents: #e74c3c (vibrant red) for primary CTAs and buttons.
+  * Gradients: The top notification bar uses a gradient from #1a1a2e to #4a1942. The Hero section uses a deep space gradient: linear-gradient(135deg, #1a1a2e 0%, #16213e 50%, #0f3460 100%).
+  * Cards: Pure white with glassmorphic or soft drop shadows (e.g., box-shadow: 0 10px 30px rgba(0,0,0,0.05)).
+  * Feature Highlights: Assign vibrant colors to feature icons/borders (#3b82f6, #ec4899, #22c55e, #8b5cf6, #f97316, #eab308).
+- Animations:
+  * Hero Section MUST contain floating, semi-transparent CSS-animated orbs/circles moving slowly in the background.
+  * All buttons need smooth hover transitions (transform: translateY(-2px), dynamic box-shadows).
+  * Feature cards must smoothly lift up on hover.
+
+Page Structure:
+1. Top Contact Bar: Dark purple gradient, small text for phone numbers and quick links.
+2. Sticky Header: White background, fixed to top. Left side: "SCALER" in red, "ACADEMY" in dark navy. Center: Navigation links. Right side: Red "Request a Call" CTA.
+3. Hero Section: Deep space gradient background. Left: Large typography "Full Stack Developer Course", breadcrumbs, and bullet points. Right: A beautifully styled, glassmorphic "Free Career Counselling" form (Email, Year, Phone, red Submit button). Background must have the floating animated orbs.
+4. Course Overview: Light section with a grid of 3 elegant informational cards.
+5. Key Highlights: A vibrant 2x3 grid of feature cards, each featuring one of the highlight colors mentioned above.
+6. Footer: Dark navy (#1a1a2e) with multiple columns for links, logo, and copyright.
+
+Execution Steps:
+1. THINK about the structure.
+2. ACTION: make_dir "scaler_clone"
+3. ACTION: write_file "scaler_clone/style.css" (Write 100% complete CSS with all animations, flexbox/grid layouts, and responsive media queries).
+4. ACTION: write_file "scaler_clone/index.html" (Write 100% complete HTML linking to the CSS).
+5. ACTION: write_file "scaler_clone/script.js" (Write interactive logic if needed, e.g., sticky header shadow on scroll).
+6. ACTION: open_browser "scaler_clone/index.html"
+7. DONE
+
+Failure to make the website look premium and identical to the specifications is unacceptable. Output valid JSON only.
 `;
 
 export class Agent {
     constructor(apiKey) {
         this.genAI = new GoogleGenerativeAI(apiKey);
         this.model = this.genAI.getGenerativeModel({
-            model: "gemini-1.5-flash",
+            model: "gemini-3.1-flash-lite-preview",
             systemInstruction: instructions
         });
         this.chatSession = null;
@@ -70,17 +88,20 @@ export class Agent {
         while (iteration < maxIterations) {
             iteration++;
             try {
+                // Rate limit protection: Wait 4 seconds between requests
+                await new Promise(resolve => setTimeout(resolve, 4000));
+                
                 const result = await this.chatSession.sendMessage(input);
                 const text = result.response.text().trim();
                 
                 // Clean markdown code blocks if the model mistakenly added them
                 let cleanedText = text;
-                if (cleanedText.startsWith('\`\`\`json')) {
+                if (cleanedText.startsWith('```json')) {
                     cleanedText = cleanedText.substring(7);
-                } else if (cleanedText.startsWith('\`\`\`')) {
+                } else if (cleanedText.startsWith('```')) {
                     cleanedText = cleanedText.substring(3);
                 }
-                if (cleanedText.endsWith('\`\`\`')) {
+                if (cleanedText.endsWith('```')) {
                     cleanedText = cleanedText.substring(0, cleanedText.length - 3);
                 }
                 
@@ -103,14 +124,21 @@ export class Agent {
                     } else if (action_name === "open_browser") {
                         toolResult = await open_browser(action_inputs.filePath);
                     } else {
-                        toolResult = \`Error: Unknown action \${action_name}\`;
+                        toolResult = `Error: Unknown action ${action_name}`;
                     }
                     
-                    input = \`Action Result: \${toolResult}\`;
+                    input = `Action Result: ${toolResult}`;
                 }
             } catch (err) {
                 callback({ phase: "ERROR", message: err.message });
-                input = "Your last output was invalid JSON or caused an error. Please reply with valid JSON only.";
+                if (err.message.includes("429") || err.message.includes("503")) {
+                    callback({ phase: "WAIT", message: "API is rate limited or busy. Retrying in 15 seconds..." });
+                    input = "There was a temporary network error. Proceed with your previous plan.";
+                    // Wait 15 seconds before retrying if rate limited
+                    await new Promise(resolve => setTimeout(resolve, 15000));
+                } else {
+                    input = "Your last output was invalid JSON or caused an error. Please reply with valid JSON only.";
+                }
             }
         }
     }
